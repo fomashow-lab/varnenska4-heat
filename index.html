@@ -2081,94 +2081,87 @@
     });
   })();
 </script>
-    <!-- Автоматичний перерахунок номерів квартир по парадній -->
+    <!-- Автоматичний перерахунок номерів квартир по парадній (V3 — надійний) -->
 <script>
-  (function initAutoRenumber() {
+  (function initAutoRenumberV3() {
     if (typeof firebase === 'undefined' || !firebase.apps.length) return;
     const db = firebase.database();
     const aptsRef = db.ref('heat_map/apartments');
+    const POSITIONS = ['left', 'center', 'right'];
 
-    // Слухаємо кнопку "Зберегти" в модальному вікні квартири
-    // (або будь-яку зміну номера через чекбокс/кнопку, яку ми додамо)
-    function attachRenumberUI() {
-      // Шукаємо поле вводу номера квартири у відкритому вікні
-      const numInput = document.querySelector('#modal-apt-number, input[type="number"][id*="apt"], input[id*="num"]');
-      const saveBtn = document.querySelector('#modal-save-btn, button[onclick*="save"], .btn-save');
-      if (!numInput  !saveBtn  numInput.dataset.autoHooked) return;
+    function idxInEntrance(floor, pos) {
+      return (floor - 1) * 3 + POSITIONS.indexOf(pos);
+    }
 
-      numInput.dataset.autoHooked = '1';
+    function renumberByBase(entranceNum, floor, pos, baseAptNum) {
+      const baseIdx = idxInEntrance(floor, pos);
+      if (baseIdx < 0 || isNaN(baseAptNum) || baseAptNum <= 0) return;
 
-      // Додаємо галочку прямо під полем номера
-      const wrap = document.createElement('label');
-      wrap.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;color:#94a3b8;margin:6px 0 10px;cursor:pointer;';
-      wrap.innerHTML = <input type="checkbox" id="auto-shift-checkbox" checked style="accent-color:#38bdf8;"> Зсунути інші квартири цієї парадної (не чіпати вже змінені вручну);
-      numInput.parentNode.insertBefore(wrap, numInput.nextSibling);
+      aptsRef.once('value', (snap) => {
+        const all = snap.val() || {};
+        const updates = {};
 
-      let oldNum = parseInt(numInput.value, 10);
+        for (let f = 1; f <= 5; f++) {
+          for (let p = 0; p < 3; p++) {
+            const pName = POSITIONS[p];
+            const key = `p${entranceNum}_f${f}_${pName}`;
+            const curIdx = (f - 1) * 3 + p;
 
-      // Запам'ятовуємо початковий номер при відкритті
-      const observer = new MutationObserver(() => {
-        if (numInput.value) oldNum = parseInt(numInput.value, 10);
-      });
-      observer.observe(numInput, { attributes: true, attributeFilter: ['value'] });
-
-      saveBtn.addEventListener('click', () => {
-        const newNum = parseInt(numInput.value, 10);
-        const shouldShift = document.getElementById('auto-shift-checkbox')?.checked;
-        if (isNaN(newNum)  isNaN(oldNum)  newNum === oldNum) return;
-
-        const diff = newNum - oldNum;
-
-        aptsRef.once('value', (snap) => {
-          const allApts = snap.val() || {};
-          // Знаходимо ключ тієї квартири, яку щойно змінили (по поточному oldNum або активному вікну)
-          let targetKey = null;
-          let targetEntrance = null;
-
-          Object.keys(allApts).forEach((key) => {
-            if (Number(allApts[key].number) === oldNum || Number(allApts[key].number) === newNum) {
-              // Орієнтовно визначаємо парадну (по 15 квартир у кожній: ключ p1_f1_s1 або індекс)
-              const m = key.match(/(\d+)/);
-              if (m && !targetKey) {
-                targetKey = key;
-                targetEntrance = key.split('_')[0]; // наприклад "e2" або "p2"
-              }
+            if (f === floor && pName === pos) {
+              updates[`${key}/apt`] = String(baseAptNum);
+              updates[`${key}/manualApt`] = true;
+              continue;
             }
-          });
 
-          const updates = {};
-          // Позначаємо змінену квартиру як відредаговану вручну
-          if (targetKey) {
-            updates[${targetKey}/manualNumber] = true;
+            // Не чіпаємо квартири, які хтось уже змінював вручну
+            if (all[key] && all[key].manualApt === true) continue;
+
+            const newNum = baseAptNum + (curIdx - baseIdx);
+            if (newNum > 0) {
+              updates[`${key}/apt`] = String(newNum);
+            }
           }
-
-          // Якщо увімкнена галочка — зсуваємо решту квартир цієї ж парадної
-          if (shouldShift && targetEntrance) {
-            Object.keys(allApts).forEach((key) => {
-              if (key === targetKey) return;
-              if (!key.startsWith(targetEntrance + '_')) return;
-
-              const apt = allApts[key];
-              // Не чіпаємо квартири, які хтось уже змінював вручну
-              if (apt.manualNumber === true) return;
-
-              const currentNum = Number(apt.number);
-              if (!isNaN(currentNum) && currentNum + diff > 0) {
-                updates[${key}/number] = currentNum + diff;
-              }
-            });
-          }
-
-          if (Object.keys(updates).length > 0) {
-            aptsRef.update(updates);
-          }
-        });
+        }
+        aptsRef.update(updates);
       });
     }
 
-    // Періодично перевіряємо, чи відкрилось вікно редагування
-    setInterval(attachRenumberUI, 600);
+    // Ловимо будь-яке оновлення квартири з інтерфейсу (навіть якщо apt ще не було в базі)
+    aptsRef.on('child_changed', (snap) => {
+      const key = snap.key;
+      const val = snap.val();
+      if (!val || !val.apt) return;
+
+      const m = key.match(/^p(\d+)_f(\d+)_(left|center|right)$/);
+      if (!m) return;
+
+      // Якщо користувач щойно зберіг квартиру вручну (а скрипт її ще не помітив)
+      if (!val.manualApt) {
+        const entranceNum = parseInt(m[1], 10);
+        const floor = parseInt(m[2], 10);
+        const pos = m[3];
+        const baseNum = parseInt(val.apt, 10);
+        renumberByBase(entranceNum, floor, pos, baseNum);
+      }
+    });
+
+    // ТАКОЖ ловимо створення нової картки квартири, коли її зберігають уперше
+    let isFirstLoad = true;
+    aptsRef.once('value', () => { isFirstLoad = false; });
+
+    aptsRef.on('child_added', (snap) => {
+      if (isFirstLoad) return;
+      const key = snap.key;
+      const val = snap.val();
+      if (!val || !val.apt || val.manualApt) return;
+
+      const m = key.match(/^p(\d+)_f(\d+)_(left|center|right)$/);
+      if (!m) return;
+
+      renumberByBase(parseInt(m[1], 10), parseInt(m[2], 10), m[3], parseInt(val.apt, 10));
+    });
   })();
 </script>
+
 </body>
 </html>
