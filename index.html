@@ -2083,5 +2083,62 @@
     });
   })();
 </script>
+        <script>
+  (function () {
+    const POSITIONS = ['left', 'center', 'right'];
+
+    document.addEventListener('click', function (e) {
+      const btn = e.target.closest('button');
+      if (!btn || btn.textContent.trim() !== 'Зберегти') return;
+
+      // Даємо основному коду 400 мс зберегти твою квартиру в базу
+      setTimeout(function () {
+        if (typeof firebase === 'undefined' || !firebase.apps.length) return;
+
+        const titleEl = document.getElementById('modalTitle');
+        const subEl = document.getElementById('modalSubtitle');
+        const aptInput = document.getElementById('aptNumberInput');
+        if (!titleEl || !subEl || !aptInput) return;
+
+        const titleMatch = titleEl.textContent.match(/Парадна\s+(\d+)\s*•\s*Поверх\s+(\d+)/);
+        if (!titleMatch) return;
+
+        const ent = parseInt(titleMatch[1], 10);
+        const floor = parseInt(titleMatch[2], 10);
+        const subText = subEl.textContent;
+        const pos = subText.includes('Ліва') ? 'left' : subText.includes('Центр') ? 'center' : 'right';
+        const baseNum = parseInt(aptInput.value, 10);
+        if (isNaN(baseNum) || baseNum <= 0) return;
+
+        const baseIdx = (floor - 1) * 3 + POSITIONS.indexOf(pos);
+        const changedKey = `p${ent}_f${floor}_${pos}`;
+        const db = firebase.database();
+        const aptsRef = db.ref('heat_map/apartments');
+
+        aptsRef.once('value', function (snap) {
+          const all = snap.val() || {};
+          const updates = {};
+          updates[`${changedKey}/manualApt`] = true;
+
+          for (let fl = 1; fl <= 5; fl++) {
+            for (let pi = 0; pi < 3; pi++) {
+              const k = `p${ent}_f${fl}_${POSITIONS[pi]}`;
+              if (k === changedKey) continue;
+              if (all[k] && all[k].manualApt === true) continue;
+
+              const calc = baseNum + (((fl - 1) * 3 + pi) - baseIdx);
+              if (calc > 0) {
+                updates[`${k}/apt`] = String(calc);
+              }
+            }
+          }
+
+          aptsRef.update(updates);
+        });
+      }, 400);
+    }, true);
+  })();
+</script>
+
 </body>
 </html>
