@@ -1864,14 +1864,17 @@
                 const payload = { apt, yard: newYard, road: newRoad, temp: tempVal, comment, updatedAt: nowIso };
                 state[editingKey] = payload;
                 saveJson(STORAGE_KEY, state);
-                    // Автоматичний перерахунок решти квартир цієї ж парадної
+                    
+    // Автоматичний перерахунок решти квартир цієї ж парадної
     const newAptNum = parseInt(apt, 10);
-    if (!isNaN(newAptNum) && newAptNum > 0) {
-      const basePosIdx = POSITIONS.indexOf(pos);
-      const baseIdx = (f - 1) * 3 + basePosIdx;
+    if (!isNaN(newAptNum) && newAptNum > 0 && editingMeta) {
+      const mP = editingMeta.p;
+      const mF = editingMeta.f;
+      const mPos = editingMeta.pos;
+      const basePosIdx = POSITIONS.indexOf(mPos);
+      const baseIdx = (mF - 1) * 3 + basePosIdx;
       const updates = {};
 
-      // Позначаємо збережену квартиру як змінену вручну, щоб її більше не збивало
       payload.manualApt = true;
       state[editingKey] = payload;
       updates[`${editingKey}/manualApt`] = true;
@@ -1879,10 +1882,10 @@
       for (let fl = 1; fl <= 5; fl++) {
         for (let pi = 0; pi < POSITIONS.length; pi++) {
           const pName = POSITIONS[pi];
-          const k = `p${p}_f${fl}_${pName}`;
+          const k = `p${mP}_f${fl}_${pName}`;
           if (k === editingKey) continue;
 
-          // Не чіпаємо квартири, які вже раніше змінювали вручну
+          // Не чіпаємо квартири, які хтось уже змінював вручну
           if (state[k] && state[k].manualApt === true) continue;
 
           const curIdx = (fl - 1) * 3 + pi;
@@ -1899,29 +1902,6 @@
         dbRef.update(updates);
       }
     }
-
-
-                const histItem = { ts: nowIso, p, f, apt, summary: changes.join(' • '), temp: tempVal, comment };
-                historyLog.unshift(histItem);
-                historyLog = historyLog.slice(0, MAX_HISTORY);
-                saveJson(HISTORY_STORAGE_KEY, historyLog);
-
-                if (dbRef) {
-                    setConnectionStatus('sync');
-                    dbRef.child(editingKey).set(payload)
-                        .then(() => setConnectionStatus('online'))
-                        .catch(() => setConnectionStatus('offline'));
-                }
-                if (historyRef) historyRef.push(histItem);
-
-                renderAll();
-                closeEditModal();
-                showToast(`Збережено для кв. №${apt}`);
-            });
-
-            document.getElementById('btnCloseEditModal').addEventListener('click', closeEditModal);
-            document.getElementById('btnCancelEdit').addEventListener('click', closeEditModal);
-            editModal.addEventListener('click', (e) => { if (e.target === editModal) closeEditModal(); });
 
             // Звіти
             function buildTelegramReport() {
