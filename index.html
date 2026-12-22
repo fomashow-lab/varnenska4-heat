@@ -2089,26 +2089,28 @@
 
     document.addEventListener('click', function (e) {
       const btn = e.target.closest('button');
-      if (!btn || btn.textContent.trim() !== 'Зберегти') return;
+      if (!btn) return;
+      if (!btn.textContent.includes('Зберегти')) return;
 
-      // Даємо основному коду 400 мс зберегти твою квартиру в базу
+      // 1. Зчитуємо ВСІ дані МИТТЄВО, поки вікно ще відкрите
+      const titleEl = document.getElementById('modalTitle');
+      const subEl = document.getElementById('modalSubtitle');
+      const aptInput = document.getElementById('aptNumberInput');
+      if (!titleEl || !subEl || !aptInput) return;
+
+      const titleMatch = titleEl.textContent.match(/(\d+).*?(\d+)/);
+      if (!titleMatch) return;
+
+      const ent = parseInt(titleMatch[1], 10);
+      const floor = parseInt(titleMatch[2], 10);
+      const subText = subEl.textContent;
+      const pos = subText.includes('Ліва') ? 'left' : (subText.includes('Центр') ? 'center' : 'right');
+      const baseNum = parseInt(aptInput.value, 10);
+      if (isNaN(baseNum) || baseNum <= 0) return;
+
+      // 2. Через 500 мс (коли основний код уже зберіг квартиру) оновлюємо всю парадну
       setTimeout(function () {
         if (typeof firebase === 'undefined' || !firebase.apps.length) return;
-
-        const titleEl = document.getElementById('modalTitle');
-        const subEl = document.getElementById('modalSubtitle');
-        const aptInput = document.getElementById('aptNumberInput');
-        if (!titleEl || !subEl || !aptInput) return;
-
-        const titleMatch = titleEl.textContent.match(/Парадна\s+(\d+)\s*•\s*Поверх\s+(\d+)/);
-        if (!titleMatch) return;
-
-        const ent = parseInt(titleMatch[1], 10);
-        const floor = parseInt(titleMatch[2], 10);
-        const subText = subEl.textContent;
-        const pos = subText.includes('Ліва') ? 'left' : subText.includes('Центр') ? 'center' : 'right';
-        const baseNum = parseInt(aptInput.value, 10);
-        if (isNaN(baseNum) || baseNum <= 0) return;
 
         const baseIdx = (floor - 1) * 3 + POSITIONS.indexOf(pos);
         const changedKey = `p${ent}_f${floor}_${pos}`;
@@ -2133,12 +2135,15 @@
             }
           }
 
-          aptsRef.update(updates);
+          aptsRef.update(updates).then(function () {
+            console.log('Автоперерахунок виконано для П' + ent);
+          });
         });
-      }, 400);
+      }, 500);
     }, true);
   })();
 </script>
+
 
 </body>
 </html>
