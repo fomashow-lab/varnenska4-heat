@@ -1864,6 +1864,42 @@
                 const payload = { apt, yard: newYard, road: newRoad, temp: tempVal, comment, updatedAt: nowIso };
                 state[editingKey] = payload;
                 saveJson(STORAGE_KEY, state);
+                    // Автоматичний перерахунок решти квартир цієї ж парадної
+    const newAptNum = parseInt(apt, 10);
+    if (!isNaN(newAptNum) && newAptNum > 0) {
+      const basePosIdx = POSITIONS.indexOf(pos);
+      const baseIdx = (f - 1) * 3 + basePosIdx;
+      const updates = {};
+
+      // Позначаємо збережену квартиру як змінену вручну, щоб її більше не збивало
+      payload.manualApt = true;
+      state[editingKey] = payload;
+      updates[`${editingKey}/manualApt`] = true;
+
+      for (let fl = 1; fl <= 5; fl++) {
+        for (let pi = 0; pi < POSITIONS.length; pi++) {
+          const pName = POSITIONS[pi];
+          const k = `p${p}_f${fl}_${pName}`;
+          if (k === editingKey) continue;
+
+          // Не чіпаємо квартири, які вже раніше змінювали вручну
+          if (state[k] && state[k].manualApt === true) continue;
+
+          const curIdx = (fl - 1) * 3 + pi;
+          const calcNum = newAptNum + (curIdx - baseIdx);
+          if (calcNum > 0) {
+            state[k] = state[k] || {};
+            state[k].apt = String(calcNum);
+            updates[`${k}/apt`] = String(calcNum);
+          }
+        }
+      }
+      saveJson(STORAGE_KEY, state);
+      if (dbRef && Object.keys(updates).length > 0) {
+        dbRef.update(updates);
+      }
+    }
+
 
                 const histItem = { ts: nowIso, p, f, apt, summary: changes.join(' • '), temp: tempVal, comment };
                 historyLog.unshift(histItem);
@@ -2081,87 +2117,7 @@
     });
   })();
 </script>
-    <!-- Автоматичний перерахунок номерів квартир по парадній (V3 — надійний) -->
-<script>
-  (function initAutoRenumberV3() {
-    if (typeof firebase === 'undefined' || !firebase.apps.length) return;
-    const db = firebase.database();
-    const aptsRef = db.ref('heat_map/apartments');
-    const POSITIONS = ['left', 'center', 'right'];
-
-    function idxInEntrance(floor, pos) {
-      return (floor - 1) * 3 + POSITIONS.indexOf(pos);
-    }
-
-    function renumberByBase(entranceNum, floor, pos, baseAptNum) {
-      const baseIdx = idxInEntrance(floor, pos);
-      if (baseIdx < 0 || isNaN(baseAptNum) || baseAptNum <= 0) return;
-
-      aptsRef.once('value', (snap) => {
-        const all = snap.val() || {};
-        const updates = {};
-
-        for (let f = 1; f <= 5; f++) {
-          for (let p = 0; p < 3; p++) {
-            const pName = POSITIONS[p];
-            const key = `p${entranceNum}_f${f}_${pName}`;
-            const curIdx = (f - 1) * 3 + p;
-
-            if (f === floor && pName === pos) {
-              updates[`${key}/apt`] = String(baseAptNum);
-              updates[`${key}/manualApt`] = true;
-              continue;
-            }
-
-            // Не чіпаємо квартири, які хтось уже змінював вручну
-            if (all[key] && all[key].manualApt === true) continue;
-
-            const newNum = baseAptNum + (curIdx - baseIdx);
-            if (newNum > 0) {
-              updates[`${key}/apt`] = String(newNum);
-            }
-          }
-        }
-        aptsRef.update(updates);
-      });
-    }
-
-    // Ловимо будь-яке оновлення квартири з інтерфейсу (навіть якщо apt ще не було в базі)
-    aptsRef.on('child_changed', (snap) => {
-      const key = snap.key;
-      const val = snap.val();
-      if (!val || !val.apt) return;
-
-      const m = key.match(/^p(\d+)_f(\d+)_(left|center|right)$/);
-      if (!m) return;
-
-      // Якщо користувач щойно зберіг квартиру вручну (а скрипт її ще не помітив)
-      if (!val.manualApt) {
-        const entranceNum = parseInt(m[1], 10);
-        const floor = parseInt(m[2], 10);
-        const pos = m[3];
-        const baseNum = parseInt(val.apt, 10);
-        renumberByBase(entranceNum, floor, pos, baseNum);
-      }
-    });
-
-    // ТАКОЖ ловимо створення нової картки квартири, коли її зберігають уперше
-    let isFirstLoad = true;
-    aptsRef.once('value', () => { isFirstLoad = false; });
-
-    aptsRef.on('child_added', (snap) => {
-      if (isFirstLoad) return;
-      const key = snap.key;
-      const val = snap.val();
-      if (!val || !val.apt || val.manualApt) return;
-
-      const m = key.match(/^p(\d+)_f(\d+)_(left|center|right)$/);
-      if (!m) return;
-
-      renumberByBase(parseInt(m[1], 10), parseInt(m[2], 10), m[3], parseInt(val.apt, 10));
-    });
-  })();
-</script>
+    
 
 </body>
 </html>
