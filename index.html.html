@@ -1,0 +1,2006 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Мапа тепла — Варненська 4</title>
+    <!-- Firebase SDK v10 (compat версія для роботи в одному файлі без збірки) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <style>
+        /* Базові змінні сучасної темної теми */
+        :root {
+            --bg-body: #020617;
+            --bg-card: #0f172a;
+            --bg-card-alt: #0b1120;
+            --bg-input: #020617;
+            --border: #1e293b;
+            --border-strong: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+
+            --accent: #38bdf8;
+            --accent-hover: #7dd3fc;
+            --accent-dark: #0284c7;
+
+            --st-unknown-bg: #1e293b;
+            --st-unknown-tx: #94a3b8;
+            --st-cold-bg: #ef4444;
+            --st-cold-tx: #ffffff;
+            --st-warm-bg: #f59e0b;
+            --st-warm-tx: #0f172a;
+            --st-ok-bg: #10b981;
+            --st-ok-tx: #ffffff;
+            --st-empty-bg: #e2e8f0;
+            --st-empty-tx: #0f172a;
+
+            --radius-lg: 18px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            line-height: 1.4;
+            padding: 10px 10px 48px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1060px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* Картки */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 14px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+        }
+
+        /* Скролбари */
+        .custom-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: var(--bg-card-alt); border-radius: 999px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Шапка */
+        .header-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .title-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+        h1 {
+            font-size: 1.2rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #fff;
+        }
+        .subtitle {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 3px;
+        }
+        .subtitle strong { color: #e2e8f0; }
+
+        /* Бейдж статусу Firebase */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            border: 1px solid transparent;
+        }
+        .badge-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        .badge-online { background: rgba(16, 185, 129, 0.14); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }
+        .badge-sync { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border-color: rgba(245, 158, 11, 0.35); }
+        .badge-sync .badge-dot { animation: pulse 1.2s infinite; }
+        .badge-offline { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border-color: #334155; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+
+        /* Кнопки */
+        button, .btn-link {
+            font-family: inherit;
+            cursor: pointer;
+            border: none;
+            outline: none;
+            transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+        button:active, .btn-link:active { transform: scale(0.97); }
+
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 12px;
+            border-radius: var(--radius-md);
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+        .btn-sky { background: #38bdf8; color: #020617; }
+        .btn-sky:hover { background: #7dd3fc; }
+        .btn-emerald { background: #10b981; color: #020617; }
+        .btn-emerald:hover { background: #34d399; }
+        .btn-slate { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+        .btn-slate:hover { background: #334155; }
+        .btn-danger-outline { background: #1e293b; color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .btn-danger-outline.active { background: #ef4444; color: #fff; border-color: #ef4444; }
+
+        /* Банер-підказка для новачків */
+        .info-banner {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            font-size: 0.8rem;
+            color: #e0f2fe;
+        }
+        .info-banner.hidden { display: none; }
+        .info-close {
+            background: rgba(15, 23, 42, 0.5);
+            color: #bae6fd;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-weight: 800;
+            font-size: 0.75rem;
+        }
+
+        /* Головні вкладки */
+        .main-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            padding: 6px;
+        }
+        .main-tab-btn {
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            font-size: 0.84rem;
+            font-weight: 700;
+            background: transparent;
+            color: var(--text-muted);
+        }
+        .main-tab-btn:hover { background: #1e293b; color: #fff; }
+        .main-tab-btn.active { background: #38bdf8; color: #020617; }
+
+        /* Міні-статистика */
+        .mini-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+        @media (min-width: 640px) {
+            .mini-stats { grid-template-columns: repeat(5, 1fr); }
+        }
+        .mini-stat-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .mini-bar { width: 8px; height: 32px; border-radius: 999px; flex-shrink: 0; }
+        .mini-val { font-size: 1.15rem; font-weight: 800; line-height: 1; color: #fff; }
+        .mini-lbl { font-size: 0.68rem; color: var(--text-muted); margin-top: 3px; }
+        .mini-side-box {
+            grid-column: span 2;
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: center;
+            gap: 4px;
+            font-size: 0.75rem;
+        }
+        @media (min-width: 640px) {
+            .mini-side-box { grid-column: span 1; }
+        }
+        .mini-side-row { display: flex; justify-content: space-between; color: var(--text-muted); }
+        .mini-side-row strong { color: #fff; }
+
+        /* Панель пошуку та фільтрів */
+        .controls-bar {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        @media (min-width: 720px) {
+            .controls-bar {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+            }
+        }
+        .search-group {
+            display: flex;
+            gap: 6px;
+            flex: 1;
+        }
+        .search-input {
+            flex: 1;
+            min-width: 0;
+            background: var(--bg-input);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-md);
+            padding: 9px 12px;
+            color: #fff;
+            font-size: 0.84rem;
+            font-weight: 600;
+            outline: none;
+        }
+        .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+
+        .view-toggle {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            padding: 6px;
+        }
+        .view-tab {
+            padding: 8px 6px;
+            border-radius: var(--radius-sm);
+            font-size: 0.74rem;
+            font-weight: 700;
+            background: transparent;
+            color: var(--text-muted);
+        }
+        .view-tab:hover { background: #1e293b; color: #fff; }
+        .view-tab.active { background: #334155; color: #fff; }
+
+        /* Вкладки парадних */
+        .entrance-tabs {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+        }
+        .ent-btn {
+            flex-shrink: 0;
+            padding: 8px 14px;
+            border-radius: var(--radius-md);
+            font-size: 0.78rem;
+            font-weight: 800;
+            background: var(--bg-card);
+            color: #cbd5e1;
+            border: 1px solid var(--border);
+        }
+        .ent-btn:hover { background: #1e293b; }
+        .ent-btn.active { background: #ffffff; color: #020617; border-color: #ffffff; }
+        .ent-btn-all { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+        .ent-btn-all.active { background: #38bdf8; color: #020617; border-color: #38bdf8; }
+
+        /* Заголовок сітки */
+        .grid-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .grid-header h2 { font-size: 0.96rem; font-weight: 800; color: #fff; }
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+        .legend span { display: inline-flex; align-items: center; gap: 4px; }
+        .leg-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+        /* Статуси */
+        .st-unknown { background: var(--st-unknown-bg); color: var(--st-unknown-tx); }
+        .st-cold { background: var(--st-cold-bg); color: var(--st-cold-tx); }
+        .st-warm { background: var(--st-warm-bg); color: var(--st-warm-tx); }
+        .st-ok { background: var(--st-ok-bg); color: var(--st-ok-tx); }
+        .st-empty { background: var(--st-empty-bg); color: var(--st-empty-tx); }
+
+        /* Режим фільтра "Тільки проблемні" */
+        .dimmed { opacity: 0.18 !important; filter: grayscale(0.6); }
+        .pulse-highlight {
+            animation: foundPulse 1.4s ease-in-out 3;
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.75) !important;
+            z-index: 5;
+        }
+        @keyframes foundPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+        }
+
+        /* Сітка однієї парадної */
+        .single-grid-wrap { min-width: 295px; display: flex; flex-direction: column; gap: 8px; }
+        .single-head {
+            display: grid;
+            grid-template-columns: 38px 1fr 1fr 1fr;
+            gap: 8px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-align: center;
+        }
+        .single-row {
+            display: grid;
+            grid-template-columns: 38px 1fr 1fr 1fr;
+            gap: 8px;
+            align-items: stretch;
+        }
+        .floor-pill {
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #cbd5e1;
+        }
+        .apt-card {
+            width: 100%;
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            text-align: left;
+            color: #fff;
+            overflow: hidden;
+        }
+        .apt-card:hover { border-color: var(--accent); }
+        .apt-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            font-size: 0.75rem;
+            font-weight: 800;
+        }
+        .apt-temp {
+            font-size: 0.62rem;
+            padding: 1px 4px;
+            border-radius: 4px;
+            background: rgba(56, 189, 248, 0.18);
+            color: #7dd3fc;
+            font-weight: 700;
+        }
+        .apt-body-dual {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            height: 44px;
+        }
+        .apt-body-single {
+            height: 44px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+        }
+        .apt-half {
+            border-radius: var(--radius-sm);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.64rem;
+            line-height: 1.1;
+        }
+        .apt-na {
+            height: 44px;
+            border-radius: var(--radius-sm);
+            border: 1px dashed var(--border-strong);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.62rem;
+            color: var(--text-dim);
+        }
+        .apt-date {
+            font-size: 0.6rem;
+            color: var(--text-dim);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Сітка всього будинку */
+        .all-board { min-width: max-content; display: flex; flex-direction: column; gap: 8px; }
+        .all-head-row, .all-floor-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .all-floor-pill {
+            width: 34px;
+            height: 38px;
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #cbd5e1;
+            flex-shrink: 0;
+        }
+        .all-ent-head {
+            width: 96px;
+            text-align: center;
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 4px 0;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #e2e8f0;
+            cursor: pointer;
+        }
+        .all-ent-head:hover { border-color: var(--accent); color: var(--accent); }
+        .all-ent-group {
+            width: 96px;
+            display: flex;
+            gap: 3px;
+        }
+        .mini-cell {
+            width: 30px;
+            height: 38px;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-card-alt);
+            position: relative;
+            flex-shrink: 0;
+        }
+        .mini-cell:hover { border-color: var(--accent); }
+        .mini-half { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.55rem; font-weight: 800; }
+        .mini-half-top { border-bottom: 1px solid rgba(2, 6, 23, 0.55); }
+        .mini-dot {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 0 0 1px #020617;
+        }
+
+        .grid-footer {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        /* Вкладка Статистика й Історія */
+        .stats-top-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+        @media (min-width: 640px) {
+            .stats-top-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+        .big-stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 14px;
+        }
+        .big-stat-val { font-size: 1.55rem; font-weight: 800; color: #fff; margin-top: 4px; }
+        .big-stat-lbl { font-size: 0.74rem; color: var(--text-muted); }
+
+        .side-compare-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        @media (min-width: 640px) {
+            .side-compare-grid { grid-template-columns: 1fr 1fr; }
+        }
+        .side-box {
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 0.8rem;
+        }
+        .side-box-row { display: flex; justify-content: space-between; }
+
+        .ent-bar-item { display: flex; flex-direction: column; gap: 4px; }
+        .ent-bar-top { display: flex; justify-content: space-between; font-size: 0.76rem; }
+        .ent-bar-track {
+            width: 100%;
+            height: 12px;
+            border-radius: 999px;
+            background: #1e293b;
+            overflow: hidden;
+            display: flex;
+        }
+
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 440px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .history-item {
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            font-size: 0.76rem;
+        }
+        .history-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+        .history-meta { color: var(--text-dim); font-size: 0.68rem; }
+
+        /* Модальні вікна */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.82);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            z-index: 100;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-box {
+            width: 100%;
+            max-width: 460px;
+            max-height: 92vh;
+            background: var(--bg-card);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-lg);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6);
+        }
+        .modal-box-lg { max-width: 560px; }
+        .modal-head {
+            padding: 14px 16px;
+            background: var(--bg-card-alt);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .modal-title { font-size: 1rem; font-weight: 800; color: #fff; }
+        .modal-sub { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+        .modal-close {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #1e293b;
+            color: #cbd5e1;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-body {
+            padding: 14px 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .modal-foot {
+            padding: 12px 16px;
+            background: var(--bg-card-alt);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+        .field-input, .field-textarea {
+            width: 100%;
+            background: var(--bg-input);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            color: #fff;
+            font-size: 0.86rem;
+            font-family: inherit;
+            outline: none;
+        }
+        .field-textarea {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.76rem;
+            line-height: 1.45;
+            resize: none;
+        }
+        .field-input:focus { border-color: var(--accent); }
+        .field-hint { font-size: 0.66rem; color: var(--text-dim); margin-top: 4px; }
+
+        .side-editor {
+            background: var(--bg-card-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 11px;
+        }
+        .side-editor-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+        .st-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 10px;
+            border-radius: var(--radius-sm);
+            border: 2px solid var(--border);
+            background: var(--bg-card);
+            color: #e2e8f0;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+        .st-btn-wide { grid-column: span 2; justify-content: center; }
+        .st-btn .dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+        .st-btn.sel-cold { border-color: #ef4444; background: rgba(239, 68, 68, 0.16); color: #fff; }
+        .st-btn.sel-warm { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); color: #fff; }
+        .st-btn.sel-ok { border-color: #10b981; background: rgba(16, 185, 129, 0.16); color: #fff; }
+        .st-btn.sel-empty { border-color: #e2e8f0; background: rgba(226, 232, 240, 0.16); color: #fff; }
+        .st-btn.sel-unknown { border-color: #64748b; background: rgba(100, 116, 139, 0.22); color: #fff; }
+
+        .two-col-form { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #10b981;
+            color: #020617;
+            font-size: 0.8rem;
+            font-weight: 800;
+            padding: 9px 18px;
+            border-radius: 999px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+            z-index: 200;
+            white-space: nowrap;
+        }
+        .toast.show { opacity: 1; }
+
+        .hidden { display: none !important; }
+
+        /* Режим скріншота */
+        body.screenshot-mode .hide-shot { display: none !important; }
+        body.screenshot-mode .show-shot { display: flex !important; }
+        .show-shot { display: none; align-items: center; justify-content: space-between; gap: 8px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+
+        <!-- Шапка -->
+        <header class="card">
+            <div class="header-top">
+                <div>
+                    <div class="title-row">
+                        <h1>🔥 Варненська 4 — Мапа тепла</h1>
+                        <span id="connectionBadge" class="badge badge-sync hide-shot">
+                            <span class="badge-dot"></span>
+                            <span id="statusText">Синхронізація...</span>
+                        </span>
+                    </div>
+                    <p class="subtitle">
+                        м. Одеса • 8 парадних × 5 поверхів (120 кв.) • Оновлено: <strong id="headerNowDate">—</strong>
+                    </p>
+                </div>
+
+                <!-- Кнопки дій -->
+                <div class="btn-row hide-shot">
+                    <a id="telegramChatBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-link btn-slate">
+                        ↩️ Чат Варненська 4
+                    </a>
+                    <button id="btnOpenTgReport" type="button" class="btn btn-sky">💬 Звіт Telegram</button>
+                    <button id="btnOpen1535Report" type="button" class="btn btn-emerald">📄 Звіт 15-35</button>
+                    <button id="btnToggleScreenshot" type="button" class="btn btn-slate" title="Чистий режим для скріншота">📸 Скріншот</button>
+                </div>
+
+                <!-- Індикатор режиму скріншота -->
+                <div class="show-shot">
+                    <span class="badge badge-sync">📸 Режим скріншота</span>
+                    <button id="btnExitScreenshot" type="button" class="btn btn-slate">Повернути керування</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Компактний банер-підказка (закривається) -->
+        <div id="infoBanner" class="info-banner hide-shot">
+            <div>
+                ℹ️ Оберіть свою парадну нижче або скористайтеся пошуком, щоб знайти свою квартиру та відмітити стан батарей (<strong>🌳 Двір / 🚗 Дорога</strong>).
+            </div>
+            <button id="btnCloseBanner" type="button" class="info-close" aria-label="Закрити підказку">✕</button>
+        </div>
+
+        <!-- Головні вкладки -->
+        <div class="card main-tabs hide-shot">
+            <button type="button" data-main-tab="map" class="main-tab-btn active">🗺 Мапа</button>
+            <button type="button" data-main-tab="stats" class="main-tab-btn">📊 Статистика й Історія</button>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- ВКЛАДКА 1: МАПА                                                   -->
+        <!-- ================================================================= -->
+        <section id="tabMap" style="display:flex; flex-direction:column; gap:12px;">
+
+            <!-- Міні-статистика -->
+            <div class="mini-stats">
+                <div class="mini-stat-box">
+                    <div class="mini-bar" style="background: var(--st-ok-bg);"></div>
+                    <div>
+                        <div id="miniStatOk" class="mini-val">0</div>
+                        <div class="mini-lbl">Нормально</div>
+                    </div>
+                </div>
+                <div class="mini-stat-box">
+                    <div class="mini-bar" style="background: var(--st-warm-bg);"></div>
+                    <div>
+                        <div id="miniStatWarm" class="mini-val">0</div>
+                        <div class="mini-lbl">Ледве теплі</div>
+                    </div>
+                </div>
+                <div class="mini-stat-box">
+                    <div class="mini-bar" style="background: var(--st-cold-bg);"></div>
+                    <div>
+                        <div id="miniStatCold" class="mini-val">0</div>
+                        <div class="mini-lbl">Крижані</div>
+                    </div>
+                </div>
+                <div class="mini-stat-box">
+                    <div class="mini-bar" style="background: var(--st-empty-bg);"></div>
+                    <div>
+                        <div id="miniStatEmpty" class="mini-val">0</div>
+                        <div class="mini-lbl">Немає води</div>
+                    </div>
+                </div>
+                <div class="mini-stat-box mini-side-box">
+                    <div class="mini-side-row"><span>🌳 Двір:</span><strong id="miniStatYard">0/80</strong></div>
+                    <div class="mini-side-row"><span>🚗 Дорога:</span><strong id="miniStatRoad">0/120</strong></div>
+                </div>
+            </div>
+
+            <!-- Пошук + Фільтр "Тільки проблемні" -->
+            <div class="card hide-shot" style="padding:10px 12px;">
+                <div class="controls-bar">
+                    <div class="search-group">
+                        <input id="searchInput" type="text" inputmode="numeric" placeholder="Пошук за № квартири (напр. 96 або 42)..." class="search-input">
+                        <button id="btnSearchApt" type="button" class="btn btn-sky">🔍 Знайти</button>
+                    </div>
+                    <button id="btnProblemOnly" type="button" class="btn btn-danger-outline">
+                        🔴 Тільки проблемні
+                    </button>
+                </div>
+            </div>
+
+            <!-- Фільтр сторони -->
+            <div class="card view-toggle hide-shot">
+                <button type="button" data-view="both" class="view-tab active">Обидві сторони</button>
+                <button type="button" data-view="yard" class="view-tab">Тільки двір</button>
+                <button type="button" data-view="road" class="view-tab">Тільки дорога</button>
+            </div>
+
+            <!-- Вкладки парадних (Увесь будинок за замовчуванням + П1..П8) -->
+            <nav id="entranceTabs" class="entrance-tabs no-scrollbar hide-shot"></nav>
+
+            <!-- Сітка будинку -->
+            <main class="card">
+                <div class="grid-header">
+                    <h2 id="gridHeading">Увесь будинок (П1–П8) — гортайте вбік →</h2>
+                    <div class="legend">
+                        <span><i class="leg-dot" style="background:var(--st-cold-bg)"></i> Крижані</span>
+                        <span><i class="leg-dot" style="background:var(--st-warm-bg)"></i> Ледве теплі</span>
+                        <span><i class="leg-dot" style="background:var(--st-ok-bg)"></i> Нормально</span>
+                        <span><i class="leg-dot" style="background:var(--st-empty-bg)"></i> Немає води</span>
+                        <span><i class="leg-dot" style="background:var(--st-unknown-bg); border:1px solid #334155"></i> Невідомо</span>
+                    </div>
+                </div>
+
+                <div id="gridContainer" class="custom-scroll" style="overflow-x:auto; padding-bottom:6px;"></div>
+
+                <div class="grid-footer">
+                    <div>
+                        <strong style="color:#e2e8f0">Ліва:</strong> 🌳 Двір + 🚗 Дорога &nbsp;•&nbsp;
+                        <strong style="color:#e2e8f0">Центр:</strong> тільки 🚗 Дорога &nbsp;•&nbsp;
+                        <strong style="color:#e2e8f0">Права:</strong> 🌳 Двір + 🚗 Дорога
+                    </div>
+                    <div class="hide-shot">Натисніть на квартиру або номер парадної (П1–П8)</div>
+                </div>
+            </main>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- ВКЛАДКА 2: СТАТИСТИКА Й ІСТОРІЯ                                   -->
+        <!-- ================================================================= -->
+        <section id="tabStats" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+
+            <div class="stats-top-grid">
+                <div class="big-stat-card">
+                    <div class="big-stat-lbl">Заповнено 🌳 Двір</div>
+                    <div id="stYardFilled" class="big-stat-val">0/80</div>
+                </div>
+                <div class="big-stat-card">
+                    <div class="big-stat-lbl">Заповнено 🚗 Дорога</div>
+                    <div id="stRoadFilled" class="big-stat-val">0/120</div>
+                </div>
+                <div class="big-stat-card" style="grid-column: span 2;" id="avgTempCard">
+                    <div class="big-stat-lbl">Середня температура</div>
+                    <div id="stAvgTemp" class="big-stat-val" style="color:var(--accent)">—</div>
+                </div>
+            </div>
+
+            <!-- Порівняння Двір vs Дорога -->
+            <div class="card">
+                <h2 style="font-size:0.95rem; font-weight:800; margin-bottom:10px;">Порівняння по сторонах (Двір vs Дорога)</h2>
+                <div class="side-compare-grid">
+                    <div class="side-box">
+                        <div style="font-weight:800; color:#fff; margin-bottom:2px;">🌳 Зі сторони двору</div>
+                        <div class="side-box-row"><span>🔴 Крижані</span><strong id="stYardCold">0</strong></div>
+                        <div class="side-box-row"><span>🟡 Ледве теплі</span><strong id="stYardWarm">0</strong></div>
+                        <div class="side-box-row"><span>🟢 Нормально</span><strong id="stYardOk">0</strong></div>
+                        <div class="side-box-row"><span>⚪ Немає води / злито</span><strong id="stYardEmpty">0</strong></div>
+                    </div>
+                    <div class="side-box">
+                        <div style="font-weight:800; color:#fff; margin-bottom:2px;">🚗 Зі сторони дороги (Варненська)</div>
+                        <div class="side-box-row"><span>🔴 Крижані</span><strong id="stRoadCold">0</strong></div>
+                        <div class="side-box-row"><span>🟡 Ледве теплі</span><strong id="stRoadWarm">0</strong></div>
+                        <div class="side-box-row"><span>🟢 Нормально</span><strong id="stRoadOk">0</strong></div>
+                        <div class="side-box-row"><span>⚪ Немає води / злито</span><strong id="stRoadEmpty">0</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Прогрес-бари по парадних -->
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <h2 style="font-size:0.95rem; font-weight:800;">Ситуація по парадних (П1–П8)</h2>
+                    <span style="font-size:0.7rem; color:var(--text-muted)">% від заповнених точок</span>
+                </div>
+                <div id="entranceBarsContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </div>
+
+            <!-- Журнал змін (останні 25) -->
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h2 style="font-size:0.95rem; font-weight:800;">Історія змін (останні 25)</h2>
+                    <span style="font-size:0.7rem; color:var(--text-muted)">нові зверху</span>
+                </div>
+                <div id="historyLogContainer" class="history-list custom-scroll"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- МОДАЛЬНЕ ВІКНО РЕДАГУВАННЯ КВАРТИРИ                               -->
+    <!-- ================================================================= -->
+    <div id="editModal" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-head">
+                <div>
+                    <div id="modalTitle" class="modal-title">Парадна 7 • Поверх 5</div>
+                    <div id="modalSubtitle" class="modal-sub">Ліва квартира</div>
+                </div>
+                <button id="btnCloseEditModal" type="button" class="modal-close">✕</button>
+            </div>
+            <div class="modal-body custom-scroll">
+                <div>
+                    <label for="aptNumberInput" class="field-label">Номер квартири</label>
+                    <input id="aptNumberInput" type="text" maxlength="10" class="field-input" style="font-weight:800;">
+                    <div class="field-hint">Якщо у вашій парадній (особливо 1–6) номер інший — виправте тут, і це оновиться для всіх.</div>
+                </div>
+
+                <!-- Двір -->
+                <div id="yardSection" class="side-editor">
+                    <div class="side-editor-head">
+                        <span>🌳 Двір</span>
+                        <button type="button" id="btnResetYard" style="background:none; color:var(--text-muted); font-size:0.72rem; font-weight:700;">Скинути</button>
+                    </div>
+                    <div class="status-grid">
+                        <button type="button" data-side="yard" data-status="cold" class="st-btn"><i class="dot" style="background:var(--st-cold-bg)"></i> Крижані</button>
+                        <button type="button" data-side="yard" data-status="warm" class="st-btn"><i class="dot" style="background:var(--st-warm-bg)"></i> Ледве теплі</button>
+                        <button type="button" data-side="yard" data-status="ok" class="st-btn"><i class="dot" style="background:var(--st-ok-bg)"></i> Нормально</button>
+                        <button type="button" data-side="yard" data-status="empty" class="st-btn"><i class="dot" style="background:var(--st-empty-bg)"></i> Немає води / злито</button>
+                        <button type="button" data-side="yard" data-status="unknown" class="st-btn st-btn-wide">❓ Невідомо</button>
+                    </div>
+                </div>
+
+                <div id="centerNoteBox" class="hidden" style="background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:8px 10px; font-size:0.75rem; color:#bae6fd;">
+                    ℹ️ Центральна квартира: батареї виходять <strong>лише на дорогу (вул. Варненська)</strong>.
+                </div>
+
+                <!-- Дорога -->
+                <div class="side-editor">
+                    <div class="side-editor-head">
+                        <span>🚗 Дорога (Варненська)</span>
+                        <button type="button" id="btnResetRoad" style="background:none; color:var(--text-muted); font-size:0.72rem; font-weight:700;">Скинути</button>
+                    </div>
+                    <div class="status-grid">
+                        <button type="button" data-side="road" data-status="cold" class="st-btn"><i class="dot" style="background:var(--st-cold-bg)"></i> Крижані</button>
+                        <button type="button" data-side="road" data-status="warm" class="st-btn"><i class="dot" style="background:var(--st-warm-bg)"></i> Ледве теплі</button>
+                        <button type="button" data-side="road" data-status="ok" class="st-btn"><i class="dot" style="background:var(--st-ok-bg)"></i> Нормально</button>
+                        <button type="button" data-side="road" data-status="empty" class="st-btn"><i class="dot" style="background:var(--st-empty-bg)"></i> Немає води / злито</button>
+                        <button type="button" data-side="road" data-status="unknown" class="st-btn st-btn-wide">❓ Невідомо</button>
+                    </div>
+                </div>
+
+                <div class="two-col-form">
+                    <div>
+                        <label for="tempInput" class="field-label">Темп. (°C)</label>
+                        <input id="tempInput" type="number" step="0.5" min="0" max="40" placeholder="15" class="field-input">
+                    </div>
+                    <div>
+                        <label for="commentInput" class="field-label">Коментар / примітка</label>
+                        <input id="commentInput" type="text" maxlength="100" placeholder="стоїть повітря, труба суха" class="field-input">
+                    </div>
+                </div>
+
+                <div id="modalUpdatedAt" class="hidden" style="font-size:0.72rem; color:var(--text-muted);">
+                    Останнє оновлення: <strong style="color:#e2e8f0">—</strong>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button id="btnCancelEdit" type="button" class="btn btn-slate">Закрити</button>
+                <button id="btnSaveApt" type="button" class="btn btn-sky" style="padding:10px 22px;">Зберегти</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- МОДАЛЬНЕ ВІКНО ЗВІТУ (Telegram / 15-35)                           -->
+    <!-- ================================================================= -->
+    <div id="reportModal" class="modal-backdrop">
+        <div class="modal-box modal-box-lg">
+            <div class="modal-head">
+                <div id="reportModalTitle" class="modal-title">Звіт</div>
+                <button id="btnCloseReportModal" type="button" class="modal-close">✕</button>
+            </div>
+            <div class="modal-body">
+                <textarea id="reportText" readonly rows="13" class="field-textarea custom-scroll"></textarea>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span id="copyFeedback" style="font-size:0.76rem; font-weight:800; color:#34d399; opacity:0; transition:opacity 0.2s;">✓ Скопійовано!</span>
+                    <button id="btnCopyReport" type="button" class="btn btn-sky" style="padding:10px 20px;">Скопіювати текст</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast">Збережено!</div>
+
+    <script>
+        (function () {
+            // =====================================================================
+            // 🔧 НАЛАШТУВАННЯ ПОСИЛАННЯ НА TELEGRAM-ГРУПУ ТА FIREBASE
+            // =====================================================================
+            const TELEGRAM_CHAT_URL = "https://t.me/+8SqTiNz4p3o3ODMy";
+
+            // Ваш робочий конфіг Firebase Realtime Database (проєкт varnenska4-heat)
+            const firebaseConfig = {
+              apiKey: "AIzaSyDAiH8iK9GI8xNMYKsgrr5rv4vjlyzTwOI",
+              authDomain: "varnenska4-heat.firebaseapp.com",
+              databaseURL: "https://varnenska4-heat-default-rtdb.europe-west1.firebasedatabase.app",
+              projectId: "varnenska4-heat",
+              storageBucket: "varnenska4-heat.firebasestorage.app",
+              messagingSenderId: "948495040691",
+              appId: "1:948495040691:web:cd6bdc06821ee1875770c6"
+            };
+
+            const APARTMENTS_PATH = 'heat_map/apartments';
+            const HISTORY_PATH = 'heat_map/history';
+            const STORAGE_KEY = 'varnenska4_apartments_v4';
+            const HISTORY_STORAGE_KEY = 'varnenska4_history_v4';
+            const BANNER_KEY = 'varnenska4_banner_closed';
+            const MAX_HISTORY = 30;
+
+            const ENTRANCES = 8;
+            const FLOORS = [5, 4, 3, 2, 1];
+            const POSITIONS = ['left', 'center', 'right'];
+            const POS_LABELS = {
+                left: 'Ліва квартира (Двір + Дорога)',
+                center: 'Центральна квартира (тільки Дорога)',
+                right: 'Права квартира (Двір + Дорога)'
+            };
+            const POS_SHORT = { left: 'Ліва', center: 'Центр', right: 'Права' };
+
+            const STATUS_META = {
+                unknown: { label: 'Невідомо', short: '?', emoji: '❓', cls: 'st-unknown', selCls: 'sel-unknown' },
+                cold: { label: 'Крижані', short: 'Холод', emoji: '🔴', cls: 'st-cold', selCls: 'sel-cold' },
+                warm: { label: 'Ледве теплі', short: 'Ледве', emoji: '🟡', cls: 'st-warm', selCls: 'sel-warm' },
+                ok: { label: 'Нормально', short: 'Норм', emoji: '🟢', cls: 'st-ok', selCls: 'sel-ok' },
+                empty: { label: 'Немає води / злито', short: 'Сухо', emoji: '⚪', cls: 'st-empty', selCls: 'sel-empty' }
+            };
+
+            const isFirebaseConfigured = firebaseConfig.apiKey &&
+                !firebaseConfig.apiKey.includes('YOUR_API_KEY') &&
+                firebaseConfig.databaseURL &&
+                !firebaseConfig.databaseURL.includes('YOUR_PROJECT');
+
+            let dbRef = null;
+            let historyRef = null;
+            let state = loadJson(STORAGE_KEY, {});
+            let historyLog = loadJson(HISTORY_STORAGE_KEY, []);
+
+            // Стан інтерфейсу
+            let activeMainTab = 'map';  // 'map' | 'stats'
+            let activeEntrance = 'all'; // ЗА ЗАМОВЧУВАННЯМ: Увесь будинок
+            let activeView = 'both';    // 'both' | 'yard' | 'road'
+            let problemOnly = false;
+            let highlightedKey = null;
+
+            let editingKey = null;
+            let editingMeta = null;
+            let tempYard = 'unknown';
+            let tempRoad = 'unknown';
+
+            // DOM
+            const connectionBadgeEl = document.getElementById('connectionBadge');
+            const statusTextEl = document.getElementById('statusText');
+            const headerNowDateEl = document.getElementById('headerNowDate');
+            const infoBannerEl = document.getElementById('infoBanner');
+            const entranceTabsEl = document.getElementById('entranceTabs');
+            const gridContainerEl = document.getElementById('gridContainer');
+            const gridHeadingEl = document.getElementById('gridHeading');
+            const searchInputEl = document.getElementById('searchInput');
+            const btnProblemOnlyEl = document.getElementById('btnProblemOnly');
+            const toastEl = document.getElementById('toast');
+
+            const tabMapEl = document.getElementById('tabMap');
+            const tabStatsEl = document.getElementById('tabStats');
+
+            const editModal = document.getElementById('editModal');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalSubtitle = document.getElementById('modalSubtitle');
+            const aptNumberInput = document.getElementById('aptNumberInput');
+            const yardSection = document.getElementById('yardSection');
+            const centerNoteBox = document.getElementById('centerNoteBox');
+            const tempInput = document.getElementById('tempInput');
+            const commentInput = document.getElementById('commentInput');
+            const modalUpdatedAt = document.getElementById('modalUpdatedAt');
+
+            const reportModal = document.getElementById('reportModal');
+            const reportModalTitle = document.getElementById('reportModalTitle');
+            const reportText = document.getElementById('reportText');
+            const copyFeedback = document.getElementById('copyFeedback');
+
+            // Налаштування кнопки чату
+            document.getElementById('telegramChatBtn').href = TELEGRAM_CHAT_URL;
+
+            // Банер-підказка
+            if (localStorage.getItem(BANNER_KEY) === '1') {
+                infoBannerEl.classList.add('hidden');
+            }
+            document.getElementById('btnCloseBanner').addEventListener('click', () => {
+                infoBannerEl.classList.add('hidden');
+                try { localStorage.setItem(BANNER_KEY, '1'); } catch (e) {}
+            });
+
+            // Адаптація картки середньої температури на широких екранах
+            function adjustAvgTempSpan() {
+                const card = document.getElementById('avgTempCard');
+                card.style.gridColumn = window.innerWidth >= 640 ? 'span 1' : 'span 2';
+            }
+            window.addEventListener('resize', adjustAvgTempSpan);
+            adjustAvgTempSpan();
+
+            function loadJson(key, fallback) {
+                try {
+                    const raw = localStorage.getItem(key);
+                    return raw ? JSON.parse(raw) : fallback;
+                } catch (e) {
+                    return fallback;
+                }
+            }
+
+            function saveJson(key, value) {
+                try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+            }
+
+            function formatShortDate(iso) {
+                if (!iso) return '';
+                const d = new Date(iso);
+                if (isNaN(d.getTime())) return '';
+                const dd = String(d.getDate()).padStart(2, '0');
+                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                const hh = String(d.getHours()).padStart(2, '0');
+                const min = String(d.getMinutes()).padStart(2, '0');
+                return `${dd}.${mm} ${hh}:${min}`;
+            }
+
+            function updateHeaderDate() {
+                headerNowDateEl.textContent = formatShortDate(new Date().toISOString());
+            }
+
+            function showToast(msg) {
+                toastEl.textContent = msg;
+                toastEl.classList.add('show');
+                setTimeout(() => toastEl.classList.remove('show'), 2400);
+            }
+
+            // Точна нумерація за замовчуванням:
+            // П7: 90–104 (1 пов: 90, 91, 92; ...; 5 пов: 102, 103, 104)
+            // П8: 105–119
+            // П1–П6: 1–89 (П1: 1–14, П2–П6: 15–89 по 15 кв.)
+            function getDefaultAptNumber(p, f, pos) {
+                const posIdx = { left: 0, center: 1, right: 2 }[pos];
+                if (p === 1) {
+                    if (f === 1) {
+                        if (pos === 'left') return '1';
+                        if (pos === 'center') return '1*';
+                        return '2';
+                    }
+                    return String(3 + (f - 2) * 3 + posIdx);
+                }
+                if (p === 7) return String(90 + (f - 1) * 3 + posIdx);
+                if (p === 8) return String(105 + (f - 1) * 3 + posIdx);
+                const start = 15 + (p - 2) * 15;
+                return String(start + (f - 1) * 3 + posIdx);
+            }
+
+            function getEntranceRange(p) {
+                if (p === 1) return '1–14';
+                if (p === 7) return '90–104';
+                if (p === 8) return '105–119';
+                const start = 15 + (p - 2) * 15;
+                return `${start}–${start + 14}`;
+            }
+
+            function getCellKey(p, f, pos) {
+                return `p${p}_f${f}_${pos}`;
+            }
+
+            function getAptDisplay(p, f, pos) {
+                const data = state[getCellKey(p, f, pos)];
+                return (data && data.apt) ? String(data.apt) : getDefaultAptNumber(p, f, pos);
+            }
+
+            function isProblemStatus(st) {
+                return st === 'cold' || st === 'empty';
+            }
+
+            function aptHasProblem(p, f, pos) {
+                const d = state[getCellKey(p, f, pos)];
+                if (!d) return false;
+                if (activeView === 'yard') return pos !== 'center' && isProblemStatus(d.yard);
+                if (activeView === 'road') return isProblemStatus(d.road);
+                return (pos !== 'center' && isProblemStatus(d.yard)) || isProblemStatus(d.road);
+            }
+
+            function setConnectionStatus(mode) {
+                connectionBadgeEl.className = 'badge hide-shot';
+                if (mode === 'online') {
+                    connectionBadgeEl.classList.add('badge-online');
+                    statusTextEl.textContent = 'Онлайн';
+                } else if (mode === 'sync') {
+                    connectionBadgeEl.classList.add('badge-sync');
+                    statusTextEl.textContent = 'Синхронізація';
+                } else {
+                    connectionBadgeEl.classList.add('badge-offline');
+                    statusTextEl.textContent = 'Локально';
+                }
+            }
+
+            function initFirebase() {
+                if (!isFirebaseConfigured || typeof firebase === 'undefined') {
+                    setConnectionStatus('offline');
+                    return;
+                }
+                try {
+                    firebase.initializeApp(firebaseConfig);
+                    const db = firebase.database();
+                    dbRef = db.ref(APARTMENTS_PATH);
+                    historyRef = db.ref(HISTORY_PATH);
+
+                    db.ref('.info/connected').on('value', (snap) => {
+                        setConnectionStatus(snap.val() === true ? 'online' : 'offline');
+                    });
+
+                    setConnectionStatus('sync');
+                    dbRef.on('value', (snap) => {
+                        state = snap.val() || {};
+                        saveJson(STORAGE_KEY, state);
+                        renderAll();
+                    }, () => setConnectionStatus('offline'));
+
+                    historyRef.limitToLast(MAX_HISTORY).on('value', (snap) => {
+                        const val = snap.val();
+                        if (val) {
+                            historyLog = Object.values(val)
+                                .sort((a, b) => new Date(b.ts) - new Date(a.ts))
+                                .slice(0, MAX_HISTORY);
+                        } else {
+                            historyLog = [];
+                        }
+                        saveJson(HISTORY_STORAGE_KEY, historyLog);
+                        if (activeMainTab === 'stats') renderStatsAndHistory();
+                    });
+                } catch (e) {
+                    console.error('Firebase init error:', e);
+                    setConnectionStatus('offline');
+                }
+            }
+
+            // Головні вкладки
+            document.querySelectorAll('.main-tab-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    activeMainTab = btn.dataset.mainTab;
+                    document.querySelectorAll('.main-tab-btn').forEach((b) => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    if (activeMainTab === 'map') {
+                        tabMapEl.classList.remove('hidden');
+                        tabStatsEl.classList.add('hidden');
+                    } else {
+                        tabMapEl.classList.add('hidden');
+                        tabStatsEl.classList.remove('hidden');
+                        renderStatsAndHistory();
+                    }
+                });
+            });
+
+            // Режим скріншота
+            document.getElementById('btnToggleScreenshot').addEventListener('click', () => {
+                document.body.classList.add('screenshot-mode');
+                updateHeaderDate();
+            });
+            document.getElementById('btnExitScreenshot').addEventListener('click', () => {
+                document.body.classList.remove('screenshot-mode');
+            });
+
+            // Фільтр сторони
+            document.querySelectorAll('.view-tab').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    activeView = btn.dataset.view;
+                    document.querySelectorAll('.view-tab').forEach((t) => t.classList.remove('active'));
+                    btn.classList.add('active');
+                    renderGrid();
+                });
+            });
+
+            // Фільтр "Тільки проблемні"
+            btnProblemOnlyEl.addEventListener('click', () => {
+                problemOnly = !problemOnly;
+                btnProblemOnlyEl.classList.toggle('active', problemOnly);
+                renderGrid();
+            });
+
+            // Пошук за номером квартири
+            function runSearch() {
+                const q = searchInputEl.value.trim().toLowerCase();
+                if (!q) return;
+
+                let found = null;
+                for (let p = 1; p <= ENTRANCES; p++) {
+                    for (const f of FLOORS) {
+                        for (const pos of POSITIONS) {
+                            const num = getAptDisplay(p, f, pos).toLowerCase();
+                            if (num === q) {
+                                found = { p, f, pos, key: getCellKey(p, f, pos), num: getAptDisplay(p, f, pos) };
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                    if (found) break;
+                }
+
+                if (!found) {
+                    showToast(`Квартиру «${searchInputEl.value.trim()}» не знайдено`);
+                    return;
+                }
+
+                activeMainTab = 'map';
+                tabMapEl.classList.remove('hidden');
+                tabStatsEl.classList.add('hidden');
+                document.querySelectorAll('.main-tab-btn').forEach((b) => {
+                    b.classList.toggle('active', b.dataset.mainTab === 'map');
+                });
+
+                activeEntrance = String(found.p);
+                highlightedKey = found.key;
+                renderEntranceTabs();
+                renderGrid();
+                showToast(`Знайдено: П${found.p}, пов. ${found.f}, кв. ${found.num}`);
+
+                setTimeout(() => {
+                    const el = document.querySelector(`[data-cell-key="${found.key}"]`);
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 80);
+
+                setTimeout(() => {
+                    highlightedKey = null;
+                    const el = document.querySelector(`[data-cell-key="${found.key}"]`);
+                    if (el) el.classList.remove('pulse-highlight');
+                }, 4600);
+            }
+
+            document.getElementById('btnSearchApt').addEventListener('click', runSearch);
+            searchInputEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') runSearch();
+            });
+
+            function computeStats() {
+                const counts = { ok: 0, warm: 0, cold: 0, empty: 0 };
+                const yardCounts = { ok: 0, warm: 0, cold: 0, empty: 0 };
+                const roadCounts = { ok: 0, warm: 0, cold: 0, empty: 0 };
+                let yardFilled = 0;
+                let roadFilled = 0;
+                const temps = [];
+                const byEntrance = {};
+
+                for (let p = 1; p <= ENTRANCES; p++) {
+                    byEntrance[p] = { ok: 0, warm: 0, cold: 0, empty: 0, totalFilled: 0 };
+                    for (const f of FLOORS) {
+                        for (const pos of POSITIONS) {
+                            const data = state[getCellKey(p, f, pos)];
+                            if (!data) continue;
+                            if (data.temp !== undefined && data.temp !== null && data.temp !== '' && !isNaN(Number(data.temp))) {
+                                temps.push(Number(data.temp));
+                            }
+                            if (pos !== 'center' && data.yard && data.yard !== 'unknown' && counts[data.yard] !== undefined) {
+                                counts[data.yard]++;
+                                yardCounts[data.yard]++;
+                                yardFilled++;
+                                byEntrance[p][data.yard]++;
+                                byEntrance[p].totalFilled++;
+                            }
+                            if (data.road && data.road !== 'unknown' && counts[data.road] !== undefined) {
+                                counts[data.road]++;
+                                roadCounts[data.road]++;
+                                roadFilled++;
+                                byEntrance[p][data.road]++;
+                                byEntrance[p].totalFilled++;
+                            }
+                        }
+                    }
+                }
+
+                const avgTemp = temps.length ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) : null;
+                return { counts, yardCounts, roadCounts, yardFilled, roadFilled, avgTemp, tempsCount: temps.length, byEntrance };
+            }
+
+            function renderEntranceTabs() {
+                entranceTabsEl.innerHTML = '';
+
+                const allBtn = document.createElement('button');
+                allBtn.type = 'button';
+                allBtn.className = `ent-btn ent-btn-all ${activeEntrance === 'all' ? 'active' : ''}`;
+                allBtn.textContent = '🏢 Увесь будинок';
+                allBtn.addEventListener('click', () => {
+                    activeEntrance = 'all';
+                    renderEntranceTabs();
+                    renderGrid();
+                });
+                entranceTabsEl.appendChild(allBtn);
+
+                for (let p = 1; p <= ENTRANCES; p++) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `ent-btn ${activeEntrance === String(p) ? 'active' : ''}`;
+                    btn.textContent = `П${p}`;
+                    btn.addEventListener('click', () => {
+                        activeEntrance = String(p);
+                        renderEntranceTabs();
+                        renderGrid();
+                    });
+                    entranceTabsEl.appendChild(btn);
+                }
+            }
+
+            function getStatusCls(st) {
+                return st && STATUS_META[st] ? STATUS_META[st].cls : 'st-unknown';
+            }
+            function getStatusShort(st) {
+                return st && STATUS_META[st] ? STATUS_META[st].short : '?';
+            }
+
+            function buildAptCard(p, f, pos) {
+                const key = getCellKey(p, f, pos);
+                const data = state[key] || {};
+                const aptNum = getAptDisplay(p, f, pos);
+                const isCenter = pos === 'center';
+                const hasTemp = data.temp !== undefined && data.temp !== null && data.temp !== '';
+                const dateShort = data.updatedAt ? formatShortDate(data.updatedAt) : '';
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.cellKey = key;
+                btn.className = 'apt-card';
+                if (problemOnly && !aptHasProblem(p, f, pos)) btn.classList.add('dimmed');
+                if (highlightedKey === key) btn.classList.add('pulse-highlight');
+
+                const topRow = `
+                    <div class="apt-top">
+                        <span>кв. ${aptNum}</span>
+                        <span style="display:flex;align-items:center;gap:3px;">
+                            ${hasTemp ? `<span class="apt-temp">+${data.temp}°C</span>` : ''}
+                            ${data.comment ? `<span title="${data.comment.replace(/"/g, '&quot;')}">💬</span>` : ''}
+                        </span>
+                    </div>
+                `;
+
+                let body = '';
+                if (activeView === 'both') {
+                    if (isCenter) {
+                        body = `
+                            <div class="apt-body-single ${getStatusCls(data.road)}">
+                                <span style="font-size:0.6rem; opacity:0.9;">🚗 Дорога</span>
+                                <span style="font-size:0.72rem;">${getStatusShort(data.road)}</span>
+                            </div>
+                        `;
+                    } else {
+                        body = `
+                            <div class="apt-body-dual">
+                                <div class="apt-half ${getStatusCls(data.yard)}"><span>🌳</span><span>${getStatusShort(data.yard)}</span></div>
+                                <div class="apt-half ${getStatusCls(data.road)}"><span>🚗</span><span>${getStatusShort(data.road)}</span></div>
+                            </div>
+                        `;
+                    }
+                } else if (activeView === 'yard') {
+                    if (isCenter) {
+                        body = `<div class="apt-na">Тільки дорога</div>`;
+                    } else {
+                        body = `
+                            <div class="apt-body-single ${getStatusCls(data.yard)}">
+                                <span style="font-size:0.6rem; opacity:0.9;">🌳 Двір</span>
+                                <span style="font-size:0.72rem;">${getStatusShort(data.yard)}</span>
+                            </div>
+                        `;
+                    }
+                } else {
+                    body = `
+                        <div class="apt-body-single ${getStatusCls(data.road)}">
+                            <span style="font-size:0.6rem; opacity:0.9;">🚗 Дорога</span>
+                            <span style="font-size:0.72rem;">${getStatusShort(data.road)}</span>
+                        </div>
+                    `;
+                }
+
+                const foot = `<div class="apt-date">${dateShort || '—'}</div>`;
+                btn.innerHTML = topRow + body + foot;
+                btn.addEventListener('click', () => openEditModal(p, f, pos));
+                return btn;
+            }
+
+            function buildMiniCell(p, f, pos) {
+                const key = getCellKey(p, f, pos);
+                const data = state[key] || {};
+                const isCenter = pos === 'center';
+                const aptNum = getAptDisplay(p, f, pos);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.cellKey = key;
+                btn.title = `П${p}, пов. ${f}, кв. ${aptNum} (${POS_SHORT[pos]})`;
+                btn.className = 'mini-cell';
+                if (problemOnly && !aptHasProblem(p, f, pos)) btn.classList.add('dimmed');
+                if (highlightedKey === key) btn.classList.add('pulse-highlight');
+
+                if (activeView === 'both') {
+                    if (isCenter) {
+                        btn.innerHTML = `<div class="mini-half ${getStatusCls(data.road)}">🚗</div>`;
+                    } else {
+                        btn.innerHTML = `
+                            <div class="mini-half mini-half-top ${getStatusCls(data.yard)}"></div>
+                            <div class="mini-half ${getStatusCls(data.road)}"></div>
+                        `;
+                    }
+                } else if (activeView === 'yard') {
+                    if (isCenter) {
+                        btn.style.borderStyle = 'dashed';
+                        btn.innerHTML = `<div class="mini-half" style="color:var(--text-dim)">—</div>`;
+                    } else {
+                        btn.innerHTML = `<div class="mini-half ${getStatusCls(data.yard)}"></div>`;
+                    }
+                } else {
+                    btn.innerHTML = `<div class="mini-half ${getStatusCls(data.road)}"></div>`;
+                }
+
+                if (data.comment) {
+                    const dot = document.createElement('span');
+                    dot.className = 'mini-dot';
+                    btn.appendChild(dot);
+                }
+
+                btn.addEventListener('click', () => openEditModal(p, f, pos));
+                return btn;
+            }
+
+            function renderGrid() {
+                gridContainerEl.innerHTML = '';
+                if (activeEntrance !== 'all') {
+                    const p = Number(activeEntrance);
+                    gridHeadingEl.textContent = `Парадна ${p} (кв. ${getEntranceRange(p)})`;
+
+                    const wrap = document.createElement('div');
+                    wrap.className = 'single-grid-wrap';
+
+                    const head = document.createElement('div');
+                    head.className = 'single-head';
+                    head.innerHTML = `<div>Пов.</div><div>Ліва</div><div>Центр</div><div>Права</div>`;
+                    wrap.appendChild(head);
+
+                    FLOORS.forEach((f) => {
+                        const row = document.createElement('div');
+                        row.className = 'single-row';
+                        const fl = document.createElement('div');
+                        fl.className = 'floor-pill';
+                        fl.textContent = f;
+                        row.appendChild(fl);
+
+                        POSITIONS.forEach((pos) => row.appendChild(buildAptCard(p, f, pos)));
+                        wrap.appendChild(row);
+                    });
+
+                    gridContainerEl.appendChild(wrap);
+                } else {
+                    gridHeadingEl.textContent = 'Увесь будинок (П1–П8) — гортайте вбік →';
+                    const board = document.createElement('div');
+                    board.className = 'all-board';
+
+                    const headRow = document.createElement('div');
+                    headRow.className = 'all-head-row';
+                    const sp = document.createElement('div');
+                    sp.style.cssText = 'width:34px;text-align:center;font-size:0.68rem;font-weight:700;color:var(--text-dim);';
+                    sp.textContent = 'Пов.';
+                    headRow.appendChild(sp);
+
+                    for (let p = 1; p <= ENTRANCES; p++) {
+                        const h = document.createElement('div');
+                        h.className = 'all-ent-head';
+                        h.textContent = `П${p}`;
+                        h.title = `Відкрити парадну ${p} (кв. ${getEntranceRange(p)})`;
+                        h.addEventListener('click', () => {
+                            activeEntrance = String(p);
+                            renderEntranceTabs();
+                            renderGrid();
+                        });
+                        headRow.appendChild(h);
+                    }
+                    board.appendChild(headRow);
+
+                    FLOORS.forEach((f) => {
+                        const row = document.createElement('div');
+                        row.className = 'all-floor-row';
+                        const fl = document.createElement('div');
+                        fl.className = 'all-floor-pill';
+                        fl.textContent = f;
+                        row.appendChild(fl);
+
+                        for (let p = 1; p <= ENTRANCES; p++) {
+                            const g = document.createElement('div');
+                            g.className = 'all-ent-group';
+                            POSITIONS.forEach((pos) => g.appendChild(buildMiniCell(p, f, pos)));
+                            row.appendChild(g);
+                        }
+                        board.appendChild(row);
+                    });
+
+                    if (activeView === 'both') {
+                        const hint = document.createElement('div');
+                        hint.style.cssText = 'font-size:0.68rem;color:var(--text-muted);padding-top:4px;';
+                        hint.textContent = 'Верхня половинка = 🌳 Двір, нижня половинка = 🚗 Дорога (Варненська).';
+                        board.appendChild(hint);
+                    }
+
+                    gridContainerEl.appendChild(board);
+                }
+            }
+
+            function renderStatsAndHistory() {
+                const st = computeStats();
+                document.getElementById('miniStatOk').textContent = st.counts.ok;
+                document.getElementById('miniStatWarm').textContent = st.counts.warm;
+                document.getElementById('miniStatCold').textContent = st.counts.cold;
+                document.getElementById('miniStatEmpty').textContent = st.counts.empty;
+                document.getElementById('miniStatYard').textContent = `${st.yardFilled}/80`;
+                document.getElementById('miniStatRoad').textContent = `${st.roadFilled}/120`;
+
+                document.getElementById('stYardFilled').textContent = `${st.yardFilled}/80`;
+                document.getElementById('stRoadFilled').textContent = `${st.roadFilled}/120`;
+                document.getElementById('stAvgTemp').textContent = st.avgTemp ? `+${st.avgTemp}°C` : '—';
+
+                document.getElementById('stYardCold').textContent = st.yardCounts.cold;
+                document.getElementById('stYardWarm').textContent = st.yardCounts.warm;
+                document.getElementById('stYardOk').textContent = st.yardCounts.ok;
+                document.getElementById('stYardEmpty').textContent = st.yardCounts.empty;
+
+                document.getElementById('stRoadCold').textContent = st.roadCounts.cold;
+                document.getElementById('stRoadWarm').textContent = st.roadCounts.warm;
+                document.getElementById('stRoadOk').textContent = st.roadCounts.ok;
+                document.getElementById('stRoadEmpty').textContent = st.roadCounts.empty;
+
+                const barsEl = document.getElementById('entranceBarsContainer');
+                barsEl.innerHTML = '';
+                for (let p = 1; p <= ENTRANCES; p++) {
+                    const e = st.byEntrance[p];
+                    const total = e.totalFilled || 1;
+                    const pCold = e.totalFilled ? Math.round((e.cold / total) * 100) : 0;
+                    const pWarm = e.totalFilled ? Math.round((e.warm / total) * 100) : 0;
+                    const pOk = e.totalFilled ? Math.round((e.ok / total) * 100) : 0;
+                    const pEmpty = e.totalFilled ? Math.max(0, 100 - pCold - pWarm - pOk) : 0;
+
+                    const item = document.createElement('div');
+                    item.className = 'ent-bar-item';
+                    item.innerHTML = `
+                        <div class="ent-bar-top">
+                            <span><strong style="color:#fff">П${p}</strong> <span style="color:var(--text-dim)">(кв. ${getEntranceRange(p)})</span></span>
+                            <span style="color:var(--text-muted)">🔴 ${e.cold} (${pCold}%) • 🟡 ${e.warm} • 🟢 ${e.ok} • ⚪ ${e.empty}</span>
+                        </div>
+                        <div class="ent-bar-track">
+                            ${e.totalFilled === 0 ? '' : `
+                                <div style="width:${pCold}%;background:var(--st-cold-bg)"></div>
+                                <div style="width:${pWarm}%;background:var(--st-warm-bg)"></div>
+                                <div style="width:${pOk}%;background:var(--st-ok-bg)"></div>
+                                <div style="width:${pEmpty}%;background:var(--st-empty-bg)"></div>
+                            `}
+                        </div>
+                    `;
+                    barsEl.appendChild(item);
+                }
+
+                const logEl = document.getElementById('historyLogContainer');
+                logEl.innerHTML = '';
+                const latest = historyLog.slice(0, 25);
+                if (latest.length === 0) {
+                    logEl.innerHTML = `<div style="text-align:center;color:var(--text-dim);padding:16px 0;font-size:0.8rem;">Історія змін поки порожня.</div>`;
+                } else {
+                    latest.forEach((h) => {
+                        const div = document.createElement('div');
+                        div.className = 'history-item';
+                        div.innerHTML = `
+                            <div class="history-top">
+                                <strong style="color:#fff">П${h.p}, кв. ${h.apt}</strong>
+                                <span class="history-meta">${formatShortDate(h.ts)}</span>
+                            </div>
+                            <div style="color:#cbd5e1">${h.summary}</div>
+                            ${(h.temp !== '' && h.temp !== undefined && h.temp !== null) || h.comment ? `
+                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:3px;">
+                                    ${(h.temp !== '' && h.temp !== undefined && h.temp !== null) ? `<strong style="color:#38bdf8">+${h.temp}°C</strong> ` : ''}
+                                    ${h.comment ? `«${h.comment}»` : ''}
+                                </div>
+                            ` : ''}
+                        `;
+                        logEl.appendChild(div);
+                    });
+                }
+            }
+
+            function renderAll() {
+                updateHeaderDate();
+                renderEntranceTabs();
+                renderGrid();
+                renderStatsAndHistory();
+            }
+
+            // Модалка редагування
+            function highlightStatusButtons() {
+                document.querySelectorAll('.st-btn').forEach((btn) => {
+                    const side = btn.dataset.side;
+                    const st = btn.dataset.status;
+                    const active = side === 'yard' ? tempYard : tempRoad;
+                    btn.className = 'st-btn' + (st === 'unknown' ? ' st-btn-wide' : '');
+                    if (active === st && STATUS_META[st]) {
+                        btn.classList.add(STATUS_META[st].selCls);
+                    }
+                });
+            }
+
+            function openEditModal(p, f, pos) {
+                editingKey = getCellKey(p, f, pos);
+                editingMeta = { p, f, pos };
+                const data = state[editingKey] || {};
+                const isCenter = pos === 'center';
+
+                modalTitle.textContent = `Парадна ${p} • Поверх ${f}`;
+                modalSubtitle.textContent = POS_LABELS[pos];
+                aptNumberInput.value = getAptDisplay(p, f, pos);
+                tempInput.value = (data.temp !== undefined && data.temp !== null) ? data.temp : '';
+                commentInput.value = data.comment || '';
+
+                tempYard = isCenter ? null : (data.yard || 'unknown');
+                tempRoad = data.road || 'unknown';
+
+                yardSection.classList.toggle('hidden', isCenter);
+                centerNoteBox.classList.toggle('hidden', !isCenter);
+
+                if (data.updatedAt) {
+                    modalUpdatedAt.classList.remove('hidden');
+                    modalUpdatedAt.querySelector('strong').textContent = formatShortDate(data.updatedAt);
+                } else {
+                    modalUpdatedAt.classList.add('hidden');
+                }
+
+                highlightStatusButtons();
+                editModal.classList.add('open');
+            }
+
+            function closeEditModal() {
+                editModal.classList.remove('open');
+                editingKey = null;
+                editingMeta = null;
+            }
+
+            document.querySelectorAll('.st-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    if (btn.dataset.side === 'yard') tempYard = btn.dataset.status;
+                    else tempRoad = btn.dataset.status;
+                    highlightStatusButtons();
+                });
+            });
+            document.getElementById('btnResetYard').addEventListener('click', () => { tempYard = 'unknown'; highlightStatusButtons(); });
+            document.getElementById('btnResetRoad').addEventListener('click', () => { tempRoad = 'unknown'; highlightStatusButtons(); });
+
+            document.getElementById('btnSaveApt').addEventListener('click', () => {
+                if (!editingKey || !editingMeta) return;
+                const { p, f, pos } = editingMeta;
+                const isCenter = pos === 'center';
+                const prev = state[editingKey] || {};
+                const apt = aptNumberInput.value.trim() || getDefaultAptNumber(p, f, pos);
+                const tempVal = tempInput.value.trim() === '' ? '' : Number(tempInput.value.trim());
+                const comment = commentInput.value.trim();
+                const nowIso = new Date().toISOString();
+
+                const newYard = isCenter ? null : (tempYard || 'unknown');
+                const newRoad = tempRoad || 'unknown';
+
+                const changes = [];
+                if (!isCenter && newYard !== (prev.yard || 'unknown')) {
+                    changes.push(`🌳 Двір: ${STATUS_META[newYard].emoji} ${STATUS_META[newYard].label} (було ${STATUS_META[prev.yard || 'unknown'].emoji})`);
+                }
+                if (newRoad !== (prev.road || 'unknown')) {
+                    changes.push(`🚗 Дорога: ${STATUS_META[newRoad].emoji} ${STATUS_META[newRoad].label} (було ${STATUS_META[prev.road || 'unknown'].emoji})`);
+                }
+                if (changes.length === 0) {
+                    const parts = [];
+                    if (!isCenter) parts.push(`🌳 ${STATUS_META[newYard].emoji} ${STATUS_META[newYard].label}`);
+                    parts.push(`🚗 ${STATUS_META[newRoad].emoji} ${STATUS_META[newRoad].label}`);
+                    changes.push(`Оновлено: ${parts.join(' | ')}`);
+                }
+
+                const payload = { apt, yard: newYard, road: newRoad, temp: tempVal, comment, updatedAt: nowIso };
+                state[editingKey] = payload;
+                saveJson(STORAGE_KEY, state);
+
+                const histItem = { ts: nowIso, p, f, apt, summary: changes.join(' • '), temp: tempVal, comment };
+                historyLog.unshift(histItem);
+                historyLog = historyLog.slice(0, MAX_HISTORY);
+                saveJson(HISTORY_STORAGE_KEY, historyLog);
+
+                if (dbRef) {
+                    setConnectionStatus('sync');
+                    dbRef.child(editingKey).set(payload)
+                        .then(() => setConnectionStatus('online'))
+                        .catch(() => setConnectionStatus('offline'));
+                }
+                if (historyRef) historyRef.push(histItem);
+
+                renderAll();
+                closeEditModal();
+                showToast(`Збережено для кв. №${apt}`);
+            });
+
+            document.getElementById('btnCloseEditModal').addEventListener('click', closeEditModal);
+            document.getElementById('btnCancelEdit').addEventListener('click', closeEditModal);
+            editModal.addEventListener('click', (e) => { if (e.target === editModal) closeEditModal(); });
+
+            // Звіти
+            function buildTelegramReport() {
+                const st = computeStats();
+                const lines = [
+                    `🔥 МАПА ТЕПЛА — Варненська 4`,
+                    `📅 ${formatShortDate(new Date().toISOString())}`,
+                    `📊 Заповнено: 🌳 Двір ${st.yardFilled}/80 | 🚗 Дорога ${st.roadFilled}/120`,
+                    `🔴 Крижані: ${st.counts.cold} | 🟡 Ледве: ${st.counts.warm} | 🟢 Норм: ${st.counts.ok} | ⚪ Немає води: ${st.counts.empty}`,
+                    st.avgTemp ? `🌡 Середня температура: +${st.avgTemp}°C` : '',
+                    ''
+                ].filter((l) => l !== undefined);
+
+                let count = 0;
+                for (let p = 1; p <= ENTRANCES; p++) {
+                    const pLines = [];
+                    for (const f of FLOORS) {
+                        for (const pos of POSITIONS) {
+                            const d = state[getCellKey(p, f, pos)];
+                            if (!d) continue;
+                            const hasY = pos !== 'center' && d.yard && d.yard !== 'unknown';
+                            const hasR = d.road && d.road !== 'unknown';
+                            const hasT = d.temp !== undefined && d.temp !== null && d.temp !== '';
+                            if (!hasY && !hasR && !hasT && !d.comment) continue;
+                            const apt = d.apt || getDefaultAptNumber(p, f, pos);
+                            const sides = [];
+                            if (hasY) sides.push(`🌳 ${STATUS_META[d.yard].emoji} ${STATUS_META[d.yard].label}`);
+                            if (hasR) sides.push(`🚗 ${STATUS_META[d.road].emoji} ${STATUS_META[d.road].label}`);
+                            const tStr = hasT ? ` [+${d.temp}°C]` : '';
+                            const cStr = d.comment ? ` — ${d.comment}` : '';
+                            pLines.push(`  • ${f} пов., кв. ${apt}: ${sides.join(' | ')}${tStr}${cStr}`);
+                            count++;
+                        }
+                    }
+                    if (pLines.length > 0) {
+                        lines.push(`🏢 Парадна ${p}:`);
+                        lines.push(...pLines);
+                        lines.push('');
+                    }
+                }
+                if (count === 0) lines.push('Відміток по квартирах поки немає.');
+                return lines.join('\n').trim();
+            }
+
+            function build1535Report() {
+                const st = computeStats();
+                const dateOnly = new Date().toLocaleDateString('uk-UA');
+                const lines = [
+                    `ЗВЕРНЕННЯ ЩОДО ВІДСУТНОСТІ / НЕНАЛЕЖНОГО ОПАЛЕННЯ`,
+                    `Адреса: м. Одеса, вул. Варненська, 4`,
+                    `Дата фіксації: ${dateOnly}`,
+                    ``,
+                    `Мешканцями будинку проведено опитування щодо стану радіаторів опалення (заповнено точок: Двір — ${st.yardFilled}/80, Дорога — ${st.roadFilled}/120).`,
+                    `Виявлено проблемні стояки та квартири: крижані — ${st.counts.cold}, немає води / злито — ${st.counts.empty}, ледве теплі — ${st.counts.warm}.${st.avgTemp ? ` Середня зафіксована температура у квартирах: +${st.avgTemp}°C.` : ''}`,
+                    ``,
+                    `Перелік проблемних квартир (крижані / немає води):`
+                ];
+
+                let issues = 0;
+                for (let p = 1; p <= ENTRANCES; p++) {
+                    const pIssues = [];
+                    for (const f of FLOORS) {
+                        for (const pos of POSITIONS) {
+                            const d = state[getCellKey(p, f, pos)];
+                            if (!d) continue;
+                            const badY = pos !== 'center' && isProblemStatus(d.yard);
+                            const badR = isProblemStatus(d.road);
+                            if (!badY && !badR) continue;
+                            const apt = d.apt || getDefaultAptNumber(p, f, pos);
+                            const sides = [];
+                            if (badY) sides.push(`двір: ${STATUS_META[d.yard].label.toLowerCase()}`);
+                            if (badR) sides.push(`вул. Варненська: ${STATUS_META[d.road].label.toLowerCase()}`);
+                            const tStr = (d.temp !== undefined && d.temp !== null && d.temp !== '') ? `, темп. +${d.temp}°C` : '';
+                            const cStr = d.comment ? ` (${d.comment})` : '';
+                            pIssues.push(`  - кв. ${apt} (${f} пов., ${sides.join('; ')}${tStr})${cStr}`);
+                            issues++;
+                        }
+                    }
+                    if (pIssues.length > 0) {
+                        lines.push(`Парадна ${p}:`);
+                        lines.push(...pIssues);
+                    }
+                }
+                if (issues === 0) lines.push(`  (Критичних відміток «крижані» або «немає води» наразі не зафіксовано.)`);
+                lines.push(``);
+                lines.push(`Просимо направити сантехніка / аварійну бригаду для перевірки тиску, розвоздушування стояків та відновлення належного теплопостачання за адресою м. Одеса, вул. Варненська, 4.`);
+                return lines.join('\n');
+            }
+
+            function openReportModal(title, text) {
+                reportModalTitle.textContent = title;
+                reportText.value = text;
+                copyFeedback.style.opacity = '0';
+                reportModal.classList.add('open');
+            }
+
+            document.getElementById('btnOpenTgReport').addEventListener('click', () => openReportModal('💬 Звіт у Telegram', buildTelegramReport()));
+            document.getElementById('btnOpen1535Report').addEventListener('click', () => openReportModal('📄 Звіт для 15-35 / ЖКС', build1535Report()));
+            document.getElementById('btnCloseReportModal').addEventListener('click', () => reportModal.classList.remove('open'));
+            reportModal.addEventListener('click', (e) => { if (e.target === reportModal) reportModal.classList.remove('open'); });
+
+            document.getElementById('btnCopyReport').addEventListener('click', () => {
+                reportText.select();
+                reportText.setSelectionRange(0, 99999);
+                try {
+                    document.execCommand('copy');
+                    copyFeedback.style.opacity = '1';
+                    showToast('Текст скопійовано!');
+                    setTimeout(() => copyFeedback.style.opacity = '0', 2200);
+                } catch (e) {}
+            });
+
+            renderAll();
+            initFirebase();
+        })();
+    </script>
+</body>
+</html>
