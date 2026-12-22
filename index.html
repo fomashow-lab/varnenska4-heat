@@ -2081,5 +2081,94 @@
     });
   })();
 </script>
+    <!-- Автоматичний перерахунок номерів квартир по парадній -->
+<script>
+  (function initAutoRenumber() {
+    if (typeof firebase === 'undefined' || !firebase.apps.length) return;
+    const db = firebase.database();
+    const aptsRef = db.ref('heat_map/apartments');
+
+    // Слухаємо кнопку "Зберегти" в модальному вікні квартири
+    // (або будь-яку зміну номера через чекбокс/кнопку, яку ми додамо)
+    function attachRenumberUI() {
+      // Шукаємо поле вводу номера квартири у відкритому вікні
+      const numInput = document.querySelector('#modal-apt-number, input[type="number"][id*="apt"], input[id*="num"]');
+      const saveBtn = document.querySelector('#modal-save-btn, button[onclick*="save"], .btn-save');
+      if (!numInput  !saveBtn  numInput.dataset.autoHooked) return;
+
+      numInput.dataset.autoHooked = '1';
+
+      // Додаємо галочку прямо під полем номера
+      const wrap = document.createElement('label');
+      wrap.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;color:#94a3b8;margin:6px 0 10px;cursor:pointer;';
+      wrap.innerHTML = <input type="checkbox" id="auto-shift-checkbox" checked style="accent-color:#38bdf8;"> Зсунути інші квартири цієї парадної (не чіпати вже змінені вручну);
+      numInput.parentNode.insertBefore(wrap, numInput.nextSibling);
+
+      let oldNum = parseInt(numInput.value, 10);
+
+      // Запам'ятовуємо початковий номер при відкритті
+      const observer = new MutationObserver(() => {
+        if (numInput.value) oldNum = parseInt(numInput.value, 10);
+      });
+      observer.observe(numInput, { attributes: true, attributeFilter: ['value'] });
+
+      saveBtn.addEventListener('click', () => {
+        const newNum = parseInt(numInput.value, 10);
+        const shouldShift = document.getElementById('auto-shift-checkbox')?.checked;
+        if (isNaN(newNum)  isNaN(oldNum)  newNum === oldNum) return;
+
+        const diff = newNum - oldNum;
+
+        aptsRef.once('value', (snap) => {
+          const allApts = snap.val() || {};
+          // Знаходимо ключ тієї квартири, яку щойно змінили (по поточному oldNum або активному вікну)
+          let targetKey = null;
+          let targetEntrance = null;
+
+          Object.keys(allApts).forEach((key) => {
+            if (Number(allApts[key].number) === oldNum || Number(allApts[key].number) === newNum) {
+              // Орієнтовно визначаємо парадну (по 15 квартир у кожній: ключ p1_f1_s1 або індекс)
+              const m = key.match(/(\d+)/);
+              if (m && !targetKey) {
+                targetKey = key;
+                targetEntrance = key.split('_')[0]; // наприклад "e2" або "p2"
+              }
+            }
+          });
+
+          const updates = {};
+          // Позначаємо змінену квартиру як відредаговану вручну
+          if (targetKey) {
+            updates[${targetKey}/manualNumber] = true;
+          }
+
+          // Якщо увімкнена галочка — зсуваємо решту квартир цієї ж парадної
+          if (shouldShift && targetEntrance) {
+            Object.keys(allApts).forEach((key) => {
+              if (key === targetKey) return;
+              if (!key.startsWith(targetEntrance + '_')) return;
+
+              const apt = allApts[key];
+              // Не чіпаємо квартири, які хтось уже змінював вручну
+              if (apt.manualNumber === true) return;
+
+              const currentNum = Number(apt.number);
+              if (!isNaN(currentNum) && currentNum + diff > 0) {
+                updates[${key}/number] = currentNum + diff;
+              }
+            });
+          }
+
+          if (Object.keys(updates).length > 0) {
+            aptsRef.update(updates);
+          }
+        });
+      });
+    }
+
+    // Періодично перевіряємо, чи відкрилось вікно редагування
+    setInterval(attachRenumberUI, 600);
+  })();
+</script>
 </body>
 </html>
